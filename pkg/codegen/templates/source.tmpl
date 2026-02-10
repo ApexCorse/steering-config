@@ -1,0 +1,105 @@
+#include "sensor_storage.h"
+#include <string.h>
+#include <stdbool.h>
+
+// RAM - Sensor values (zero-initialized)
+float g_sensor_values[SENSOR_COUNT] = {0};
+
+// Section name strings (Flash)
+{{range .Sections}}
+const char g_section_name_{{.Index}}[] = "{{.Name}}";
+{{end}}
+
+// Module name strings (Flash)
+{{range .Modules}}
+const char g_module_name_{{.Index}}[] = "{{.Name}}";
+{{end}}
+
+// Sensor name strings (Flash)
+{{range .Sensors}}
+const char g_sensor_name_{{.Index}}[] = "{{.Name}}";
+{{end}}
+
+// Flash - Section metadata array
+const section_meta_t g_sections[SECTION_COUNT] = {
+{{range .Sections}}
+    { {{.ModuleStart}}, {{.ModuleCount}}, g_section_name_{{.Index}} },
+{{end}}
+};
+
+// Flash - Module metadata array
+const module_meta_t g_modules[MODULE_COUNT] = {
+{{range .Modules}}
+    { {{.SectionIdx}}, {{.SensorStart}}, {{.SensorCount}}, g_module_name_{{.Index}} },
+{{end}}
+};
+
+// Flash - Sensor metadata array
+const sensor_meta_t g_sensors[SENSOR_COUNT] = {
+{{range .Sensors}}
+    { {{.GlobalIdx}}, {{.StartBit}}, {{.BitLength}}, {{printf "%.6f" .Factor}}f, {{printf "%.6f" .Offset}}f, g_sensor_name_{{.Index}} },
+{{end}}
+};
+
+// Lookup function implementations
+
+int section_find_by_name(const char* name) {
+    for (int i = 0; i < SECTION_COUNT; i++) {
+        if (strcmp(g_sections[i].name, name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int module_find_by_name(int section_idx, const char* name) {
+    if (section_idx < 0 || section_idx >= SECTION_COUNT) return -1;
+    
+    int start = g_sections[section_idx].module_start;
+    int count = g_sections[section_idx].module_count;
+    
+    for (int i = start; i < start + count; i++) {
+        if (strcmp(g_modules[i].name, name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int sensor_find_by_name(int module_idx, const char* name) {
+    if (module_idx < 0 || module_idx >= MODULE_COUNT) return -1;
+    
+    int start = g_modules[module_idx].sensor_start;
+    int count = g_modules[module_idx].sensor_count;
+    
+    for (int i = start; i < start + count; i++) {
+        if (strcmp(g_sensors[i].name, name) == 0) {
+            return g_sensors[i].global_idx;
+        }
+    }
+    return -1;
+}
+
+bool sensor_set_value_by_topic(const char* topic, float value) {
+    char buf[64];
+    strncpy(buf, topic, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    
+    char* section = strtok(buf, "/");
+    char* module = strtok(NULL, "/");
+    char* sensor = strtok(NULL, "/");
+    
+    if (!section || !module || !sensor) return false;
+    
+    int sec_idx = section_find_by_name(section);
+    if (sec_idx < 0) return false;
+    
+    int mod_idx = module_find_by_name(sec_idx, module);
+    if (mod_idx < 0) return false;
+    
+    int sensor_idx = sensor_find_by_name(mod_idx, sensor);
+    if (sensor_idx < 0) return false;
+    
+    g_sensor_values[sensor_idx] = value;
+    return true;
+}

@@ -1,0 +1,74 @@
+#ifndef SENSOR_STORAGE_H
+#define SENSOR_STORAGE_H
+
+#include <stdint.h>
+#include <stdbool.h>
+
+// Type definitions
+typedef struct {
+    uint16_t module_start;
+    uint16_t module_count;
+    const char* name;
+} section_meta_t;
+
+typedef struct {
+    uint16_t section_idx;
+    uint16_t sensor_start;
+    uint16_t sensor_count;
+    const char* name;
+} module_meta_t;
+
+typedef struct {
+    uint16_t global_idx;
+    uint8_t start_bit;
+    uint8_t bit_length;
+    float factor;
+    float offset;
+    const char* name;
+} sensor_meta_t;
+
+// Count constants
+#define SENSOR_COUNT {{.SensorCount}}
+#define MODULE_COUNT {{.ModuleCount}}
+#define SECTION_COUNT {{.SectionCount}}
+
+// Extern declarations for Flash metadata arrays
+extern const section_meta_t g_sections[SECTION_COUNT];
+extern const module_meta_t g_modules[MODULE_COUNT];
+extern const sensor_meta_t g_sensors[SENSOR_COUNT];
+
+// RAM - Sensor values array
+extern float g_sensor_values[SENSOR_COUNT];
+
+// Inline accessor functions
+static inline float sensor_get_value(uint16_t idx) {
+    return (idx < SENSOR_COUNT) ? g_sensor_values[idx] : 0.0f;
+}
+
+static inline void sensor_set_value(uint16_t idx, float value) {
+    if (idx < SENSOR_COUNT) {
+        g_sensor_values[idx] = value;
+    }
+}
+
+// Lookup functions - return index or -1 if not found
+int section_find_by_name(const char* name);
+int module_find_by_name(int section_idx, const char* name);
+int sensor_find_by_name(int module_idx, const char* name);
+
+// Convenience: set value by full topic "Section/Module/Sensor"
+// Returns true on success, false if topic not found
+bool sensor_set_value_by_topic(const char* topic, float value);
+
+// Name string declarations (separate const char arrays in Flash)
+{{range .Sections}}
+extern const char g_section_name_{{.Index}}[];
+{{end}}
+{{range .Modules}}
+extern const char g_module_name_{{.Index}}[];
+{{end}}
+{{range .Sensors}}
+extern const char g_sensor_name_{{.Index}}[];
+{{end}}
+
+#endif // SENSOR_STORAGE_H
